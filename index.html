@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Connect the Dots · 삶의 기록</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #05050f;
+      --header-h: 66px;
+      --purple: #a78bfa;
+      --purple-dim: rgba(167, 139, 250, 0.18);
+    }
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: #e2e8f0;
+      font-family: 'Nanum Myeongjo', serif;
+    }
+
+    /* ── Nebula background ── */
+    #nebula {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+    .nebula-blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.06;
+    }
+
+    /* ── Stars ── */
+    #stars {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .star {
+      position: absolute;
+      border-radius: 50%;
+      background: #fff;
+    }
+    @keyframes twinkle {
+      0%, 100% { opacity: var(--op); transform: scale(1); }
+      50%       { opacity: calc(var(--op) * 0.25); transform: scale(0.7); }
+    }
+
+    /* ── Header ── */
+    #header {
+      position: fixed;
+      inset: 0 0 auto 0;
+      height: var(--header-h);
+      z-index: 100;
+      background: rgba(5, 5, 15, 0.75);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(167, 139, 250, 0.12);
+    }
+    .header-inner {
+      max-width: 860px;
+      margin: 0 auto;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 28px;
+    }
+    .logo {
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #c4b5fd;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .logo-star {
+      font-size: 1.3em;
+      color: var(--purple);
+      animation: pulse-star 3s ease-in-out infinite;
+    }
+    @keyframes pulse-star {
+      0%, 100% { text-shadow: 0 0 8px var(--purple); opacity: 0.9; }
+      50%       { text-shadow: 0 0 22px var(--purple), 0 0 40px var(--purple)88; opacity: 1; }
+    }
+    .add-btn {
+      background: var(--purple-dim);
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      color: #c4b5fd;
+      padding: 8px 22px;
+      border-radius: 22px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: background 0.25s, box-shadow 0.25s, transform 0.15s;
+    }
+    .add-btn:hover {
+      background: rgba(167, 139, 250, 0.28);
+      box-shadow: 0 0 18px rgba(167, 139, 250, 0.25);
+      transform: translateY(-1px);
+    }
+    .add-btn:active { transform: translateY(0); }
+
+    /* ── River scroll area ── */
+    #river-wrap {
+      position: fixed;
+      top: var(--header-h);
+      left: 0; right: 0; bottom: 0;
+      overflow-y: auto;
+      z-index: 2;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(167, 139, 250, 0.25) transparent;
+    }
+    #river-wrap::-webkit-scrollbar { width: 3px; }
+    #river-wrap::-webkit-scrollbar-thumb {
+      background: rgba(167, 139, 250, 0.25);
+      border-radius: 2px;
+    }
+
+    /* ── River canvas (absolutely sized by JS) ── */
+    #river-canvas {
+      position: relative;
+      width: 100%;
+    }
+
+    /* SVG river line */
+    #river-svg {
+      position: absolute;
+      top: 0; left: 0;
+      pointer-events: none;
+    }
+
+    /* Dots layer */
+    #dots-layer {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ── Single Dot ── */
+    .dot {
+      position: absolute;
+      border-radius: 50%;
+      cursor: pointer;
+      transform: translate(-50%, -50%);
+      transition: transform 0.22s ease, filter 0.22s ease;
+    }
+    .dot:hover {
+      transform: translate(-50%, -50%) scale(1.18);
+      filter: brightness(1.35);
+      z-index: 99 !important;
+    }
+    .dot .dot-label {
+      position: absolute;
+      bottom: calc(100% + 7px);
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.68rem;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0.75;
+      transition: opacity 0.2s;
+    }
+    .dot:hover .dot-label { opacity: 1; }
+
+    /* appear animation */
+    @keyframes dot-pop {
+      0%   { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+      55%  { transform: translate(-50%, -50%) scale(1.45); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    }
+    .dot-new { animation: dot-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+
+    /* ring pulse */
+    .ring {
+      position: absolute;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      border: 1.5px solid currentColor;
+      animation: ring-out 1.3s ease-out forwards;
+    }
+    @keyframes ring-out {
+      0%   { width: 0;     height: 0;    opacity: 0.85; }
+      100% { width: 130px; height: 130px; opacity: 0; }
+    }
+
+    /* sparkle */
+    @keyframes sparkle-fly {
+      0%   { transform: translate(-50%, -50%) translate(0, 0) scale(1.2); opacity: 1; }
+      100% { transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+    }
+
+    /* ── Empty state ── */
+    #empty-state {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      pointer-events: none;
+      user-select: none;
+    }
+    .empty-glyph {
+      font-size: 2.8rem;
+      color: rgba(167, 139, 250, 0.35);
+      margin-bottom: 18px;
+      animation: glyph-pulse 3.5s ease-in-out infinite;
+    }
+    @keyframes glyph-pulse {
+      0%, 100% { opacity: 0.35; text-shadow: none; }
+      50%       { opacity: 0.7;  text-shadow: 0 0 24px rgba(167,139,250,0.5); }
+    }
+    #empty-state .line1 {
+      color: rgba(226, 232, 240, 0.5);
+      font-size: 1rem;
+      margin-bottom: 8px;
+    }
+    #empty-state .line2 {
+      color: rgba(226, 232, 240, 0.28);
+      font-size: 0.78rem;
+    }
+
+    /* ── Modal overlay ── */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 5, 15, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      z-index: 300;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: fade-in 0.25s ease;
+    }
+    .overlay.hidden { display: none; }
+    @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+    .modal-card {
+      background: rgba(12, 12, 28, 0.96);
+      border: 1px solid rgba(167, 139, 250, 0.18);
+      border-radius: 22px;
+      padding: 38px 40px;
+      width: 90%;
+      max-width: 460px;
+      box-shadow: 0 0 60px rgba(167, 139, 250, 0.08), 0 24px 48px rgba(0,0,0,0.5);
+      animation: card-slide 0.3s cubic-bezier(0.34, 1.2, 0.64, 1);
+    }
+    @keyframes card-slide {
+      from { transform: translateY(16px) scale(0.97); opacity: 0; }
+      to   { transform: translateY(0)    scale(1);    opacity: 1; }
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%  { transform: translateX(-8px); }
+      40%  { transform: translateX(7px); }
+      60%  { transform: translateX(-5px); }
+      80%  { transform: translateX(4px); }
+    }
+
+    .modal-card h2 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #c4b5fd;
+      margin-bottom: 28px;
+    }
+
+    .form-group { margin-bottom: 18px; }
+    .form-group label {
+      display: block;
+      font-size: 0.75rem;
+      color: rgba(196, 181, 253, 0.65);
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+    .form-group input,
+    .form-group textarea {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(167, 139, 250, 0.18);
+      border-radius: 11px;
+      padding: 11px 15px;
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 0.92rem;
+      outline: none;
+      transition: border-color 0.25s, box-shadow 0.25s;
+    }
+    .form-group input:focus,
+    .form-group textarea:focus {
+      border-color: rgba(167, 139, 250, 0.45);
+      box-shadow: 0 0 14px rgba(167, 139, 250, 0.1);
+    }
+    .form-group textarea { height: 118px; resize: vertical; }
+
+    /* tag chips */
+    .tag-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; min-height: 4px; }
+    .tag-chip {
+      padding: 3px 12px;
+      border-radius: 12px;
+      font-size: 0.72rem;
+      cursor: pointer;
+      border: 1px solid;
+      transition: opacity 0.2s, transform 0.15s;
+      opacity: 0.65;
+    }
+    .tag-chip:hover { opacity: 1; transform: scale(1.07); }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 26px;
+    }
+    .btn-cancel {
+      background: transparent;
+      border: 1px solid rgba(167, 139, 250, 0.18);
+      color: rgba(196, 181, 253, 0.55);
+      padding: 9px 18px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .btn-cancel:hover { border-color: rgba(167,139,250,0.38); color: #c4b5fd; }
+    .btn-submit {
+      background: rgba(167, 139, 250, 0.18);
+      border: 1px solid rgba(167, 139, 250, 0.38);
+      color: #c4b5fd;
+      padding: 9px 24px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: background 0.25s, box-shadow 0.25s, transform 0.15s;
+    }
+    .btn-submit:hover {
+      background: rgba(167, 139, 250, 0.32);
+      box-shadow: 0 0 18px rgba(167, 139, 250, 0.22);
+      transform: translateY(-1px);
+    }
+    .btn-submit:active { transform: translateY(0); }
+
+    /* ── Detail modal ── */
+    .detail-tag-badge {
+      display: inline-block;
+      padding: 4px 14px;
+      border-radius: 12px;
+      font-size: 0.78rem;
+      margin-bottom: 10px;
+      border: 1px solid;
+    }
+    .detail-date {
+      font-size: 0.72rem;
+      color: rgba(226, 232, 240, 0.38);
+      margin-bottom: 5px;
+    }
+    .detail-nth {
+      font-size: 0.72rem;
+      color: rgba(167, 139, 250, 0.55);
+      margin-bottom: 20px;
+    }
+    .detail-content {
+      font-size: 0.93rem;
+      line-height: 1.85;
+      color: rgba(226, 232, 240, 0.88);
+      white-space: pre-wrap;
+      border-top: 1px solid rgba(167, 139, 250, 0.1);
+      padding-top: 16px;
+      margin-bottom: 24px;
+      max-height: 52vh;
+      overflow-y: auto;
+    }
+    .btn-close {
+      background: transparent;
+      border: 1px solid rgba(167, 139, 250, 0.18);
+      color: rgba(196, 181, 253, 0.55);
+      padding: 8px 20px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+      display: block;
+      margin-left: auto;
+    }
+    .btn-close:hover { border-color: rgba(167,139,250,0.38); color: #c4b5fd; }
+  </style>
+</head>
+<body>
+
+<!-- Nebula blobs -->
+<div id="nebula">
+  <div class="nebula-blob" style="width:600px;height:600px;top:-100px;left:-80px;background:#6d28d9;"></div>
+  <div class="nebula-blob" style="width:500px;height:500px;bottom:-80px;right:-60px;background:#0ea5e9;"></div>
+  <div class="nebula-blob" style="width:400px;height:400px;top:40%;left:30%;background:#7c3aed;opacity:.04;"></div>
+</div>
+
+<!-- Stars -->
+<div id="stars"></div>
+
+<!-- Header -->
+<header id="header">
+  <div class="header-inner">
+    <div class="logo">
+      <span class="logo-star">✦</span> Connect the Dots
+    </div>
+    <button id="add-btn" class="add-btn">+ 기록하기</button>
+  </div>
+</header>
+
+<!-- River area -->
+<div id="river-wrap">
+  <div id="river-canvas">
+    <svg id="river-svg" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="rg" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%"   stop-color="rgba(167,139,250,0.55)"/>
+          <stop offset="50%"  stop-color="rgba(99,102,241,0.3)"/>
+          <stop offset="100%" stop-color="rgba(56,189,248,0.08)"/>
+        </linearGradient>
+        <filter id="line-glow" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="blur"/>
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <path id="river-path" fill="none" stroke="url(#rg)" stroke-width="1.6" filter="url(#line-glow)"/>
+    </svg>
+    <div id="dots-layer"></div>
+    <div id="empty-state">
+      <div class="empty-glyph">✦</div>
+      <p class="line1">첫 번째 기억을 남겨보세요</p>
+      <p class="line2">삶의 순간들이 이 강 위에 점으로 새겨집니다</p>
+    </div>
+  </div>
+</div>
+
+<!-- Add Modal -->
+<div id="add-modal" class="overlay hidden">
+  <div class="modal-card">
+    <h2>✦ 새로운 기억 남기기</h2>
+    <div class="form-group">
+      <label>주제 (태그)</label>
+      <input id="tag-input" type="text" placeholder="여행, 공부, 사랑, 일상…" autocomplete="off"/>
+      <div id="tag-chips" class="tag-chips"></div>
+    </div>
+    <div class="form-group">
+      <label>기록</label>
+      <textarea id="content-input" placeholder="오늘의 이야기를 남겨주세요…"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button id="cancel-btn" class="btn-cancel">취소</button>
+      <button id="submit-btn" class="btn-submit">기록하다</button>
+    </div>
+  </div>
+</div>
+
+<!-- Detail Modal -->
+<div id="detail-modal" class="overlay hidden">
+  <div class="modal-card">
+    <div id="d-badge"   class="detail-tag-badge"></div>
+    <div id="d-date"    class="detail-date"></div>
+    <div id="d-nth"     class="detail-nth"></div>
+    <p   id="d-content" class="detail-content"></p>
+    <button id="detail-close" class="btn-close">닫기</button>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+//  CONFIG
+// ─────────────────────────────────────────────
+const STORAGE_KEY   = 'ctd_v1';
+const COLORS = [
+  '#a78bfa', '#38bdf8', '#34d399',
+  '#fbbf24', '#f472b6', '#fb923c',
+  '#60a5fa', '#a3e635'
+];
+const BASE_SIZE  = 28;   // px  – minimum dot diameter
+const SIZE_STEP  = 10;   // px  – growth per additional record in same tag
+const MAX_SIZE   = 82;   // px
+const V_SPACING  = 150;  // px  – vertical gap between dots
+const TOP_PAD    = 90;   // px
+const BOT_PAD    = 130;  // px
+const AMPLITUDE  = 0.27; // fraction of container width
+const FREQUENCY  = 0.88; // sine wave frequency
+
+// ─────────────────────────────────────────────
+//  STORAGE
+// ─────────────────────────────────────────────
+const store = {
+  load() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY))?.dots ?? []; }
+    catch { return []; }
+  },
+  save(dots) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ dots }));
+  }
+};
+
+// ─────────────────────────────────────────────
+//  UTILITIES
+// ─────────────────────────────────────────────
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+
+function tagColor(tag) {
+  let h = 0;
+  for (const c of tag) h = Math.imul(h, 31) + c.charCodeAt(0) | 0;
+  return COLORS[Math.abs(h) % COLORS.length];
+}
+
+function tagCounts(dots) {
+  return dots.reduce((m, d) => (m[d.tag] = (m[d.tag] || 0) + 1, m), {});
+}
+
+function dotSize(tag, counts) {
+  return Math.min(BASE_SIZE + ((counts[tag] || 1) - 1) * SIZE_STEP, MAX_SIZE);
+}
+
+function dotOpacity(dot, sorted) {
+  if (sorted.length <= 1) return 1;
+  const ts  = sorted.map(d => d.createdAt);
+  const lo  = Math.min(...ts), hi = Math.max(...ts);
+  if (hi === lo) return 1;
+  const r = (dot.createdAt - lo) / (hi - lo);  // 0 = oldest, 1 = newest
+  return 0.25 + r * 0.75;
+}
+
+function fmtDate(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일  ` +
+    `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+
+// ─────────────────────────────────────────────
+//  STARS
+// ─────────────────────────────────────────────
+function buildStars() {
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < 170; i++) {
+    const el   = document.createElement('div');
+    const sz   = Math.random() * 1.8 + 0.4;
+    const op   = Math.random() * 0.65 + 0.08;
+    const dur  = (Math.random() * 3.5 + 1.8).toFixed(2);
+    const del  = (Math.random() * 7).toFixed(2);
+    el.className = 'star';
+    el.style.cssText =
+      `width:${sz}px;height:${sz}px;` +
+      `left:${(Math.random()*100).toFixed(2)}vw;` +
+      `top:${(Math.random()*100).toFixed(2)}vh;` +
+      `--op:${op};` +
+      `animation:twinkle ${dur}s ${del}s ease-in-out infinite;`;
+    frag.appendChild(el);
+  }
+  document.getElementById('stars').appendChild(frag);
+}
+
+// ─────────────────────────────────────────────
+//  RIVER RENDERING
+// ─────────────────────────────────────────────
+function positions(sorted, cw) {
+  const cx  = cw / 2;
+  const amp = cw * AMPLITUDE;
+  return sorted.map((dot, i) => ({
+    x: cx + amp * Math.sin(i * FREQUENCY),
+    y: TOP_PAD + i * V_SPACING,
+    dot
+  }));
+}
+
+function svgPath(pts) {
+  if (!pts.length) return '';
+  if (pts.length === 1) return `M${pts[0].x},${pts[0].y}`;
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i-1], b = pts[i];
+    const my = (a.y + b.y) / 2;
+    d += ` C${a.x},${my} ${b.x},${my} ${b.x},${b.y}`;
+  }
+  return d;
+}
+
+function render(animateFirst = false) {
+  const dots   = store.load();
+  const sorted = [...dots].sort((a, b) => b.createdAt - a.createdAt); // newest → index 0
+  const counts = tagCounts(dots);
+  const wrap   = document.getElementById('river-wrap');
+  const canvas = document.getElementById('river-canvas');
+  const svg    = document.getElementById('river-svg');
+  const layer  = document.getElementById('dots-layer');
+  const empty  = document.getElementById('empty-state');
+
+  const cw = wrap.clientWidth;
+  const viewH = wrap.clientHeight;
+  const canvasH = sorted.length === 0
+    ? viewH
+    : Math.max(TOP_PAD + (sorted.length - 1) * V_SPACING + BOT_PAD, viewH);
+
+  canvas.style.height = canvasH + 'px';
+  svg.setAttribute('viewBox', `0 0 ${cw} ${canvasH}`);
+  svg.style.width  = cw + 'px';
+  svg.style.height = canvasH + 'px';
+
+  empty.style.display = sorted.length === 0 ? 'block' : 'none';
+  layer.innerHTML     = '';
+
+  if (!sorted.length) {
+    document.getElementById('river-path').setAttribute('d', '');
+    return;
+  }
+
+  const pts = positions(sorted, cw);
+  document.getElementById('river-path').setAttribute('d', svgPath(pts));
+
+  pts.forEach(({ x, y, dot }, idx) => {
+    const color  = tagColor(dot.tag);
+    const size   = dotSize(dot.tag, counts);
+    const op     = dotOpacity(dot, sorted);
+    const isNew  = idx === 0 && animateFirst;
+
+    const el = document.createElement('div');
+    el.className = 'dot' + (isNew ? ' dot-new' : '');
+    el.dataset.id = dot.id;
+    el.style.cssText =
+      `left:${x}px;top:${y}px;` +
+      `width:${size}px;height:${size}px;` +
+      `background:radial-gradient(circle at 34% 34%,${color}bb,${color}55);` +
+      `box-shadow:0 0 ${size*.55}px ${color}88,0 0 ${size*1.3}px ${color}28,inset 0 0 ${size*.3}px ${color}33;` +
+      `border:1px solid ${color}44;` +
+      `opacity:${op};` +
+      `z-index:${sorted.length - idx};`;
+
+    const lbl = document.createElement('div');
+    lbl.className   = 'dot-label';
+    lbl.textContent = dot.tag;
+    lbl.style.color = color;
+    el.appendChild(lbl);
+
+    el.addEventListener('click', () => openDetail(dot, counts));
+    layer.appendChild(el);
+
+    if (isNew) {
+      spawnRing(x, y, color, layer);
+      spawnSparkles(x, y, color, layer);
+    }
+  });
+}
+
+// ─────────────────────────────────────────────
+//  ANIMATIONS
+// ─────────────────────────────────────────────
+function spawnRing(x, y, color, parent) {
+  [0, 320].forEach(delay => {
+    const r = document.createElement('div');
+    r.className = 'ring';
+    r.style.cssText =
+      `left:${x}px;top:${y}px;color:${color};` +
+      `box-shadow:0 0 10px ${color}55;` +
+      `animation-delay:${delay}ms;animation-duration:${1300 + delay}ms;`;
+    parent.appendChild(r);
+    setTimeout(() => r.remove(), 1800 + delay);
+  });
+}
+
+function spawnSparkles(x, y, color, parent) {
+  const N = 9;
+  for (let i = 0; i < N; i++) {
+    const angle = (i / N) * 360 + Math.random() * 18;
+    const dist  = 36 + Math.random() * 32;
+    const dx    = (Math.cos(angle * Math.PI / 180) * dist).toFixed(2);
+    const dy    = (Math.sin(angle * Math.PI / 180) * dist).toFixed(2);
+    const sz    = (1.8 + Math.random() * 2.4).toFixed(2);
+
+    const s = document.createElement('div');
+    s.style.cssText =
+      `position:absolute;border-radius:50%;pointer-events:none;z-index:50;` +
+      `left:${x}px;top:${y}px;width:${sz}px;height:${sz}px;` +
+      `background:${color};box-shadow:0 0 5px ${color};` +
+      `transform:translate(-50%,-50%);` +
+      `--dx:${dx}px;--dy:${dy}px;` +
+      `animation:sparkle-fly .85s ease-out forwards;` +
+      `animation-delay:${(Math.random() * 80).toFixed(0)}ms;`;
+    parent.appendChild(s);
+    setTimeout(() => s.remove(), 1100);
+  }
+}
+
+// ─────────────────────────────────────────────
+//  MODALS
+// ─────────────────────────────────────────────
+function openAdd() {
+  const modal = document.getElementById('add-modal');
+  modal.classList.remove('hidden');
+
+  const dots = store.load();
+  const tags = [...new Set(dots.map(d => d.tag))];
+  const chips = document.getElementById('tag-chips');
+  chips.innerHTML = '';
+  tags.forEach(tag => {
+    const c = document.createElement('div');
+    c.className = 'tag-chip';
+    const color = tagColor(tag);
+    c.textContent = tag;
+    c.style.cssText = `color:${color};border-color:${color}55;background:${color}11;`;
+    c.addEventListener('click', () => {
+      document.getElementById('tag-input').value = tag;
+      document.getElementById('tag-input').focus();
+    });
+    chips.appendChild(c);
+  });
+  document.getElementById('tag-input').focus();
+}
+
+function closeAdd() {
+  document.getElementById('add-modal').classList.add('hidden');
+  document.getElementById('tag-input').value    = '';
+  document.getElementById('content-input').value = '';
+}
+
+function submitDot() {
+  const tag     = document.getElementById('tag-input').value.trim();
+  const content = document.getElementById('content-input').value.trim();
+  if (!tag || !content) {
+    const card = document.querySelector('#add-modal .modal-card');
+    card.style.animation = 'none';
+    void card.offsetHeight;
+    card.style.animation = 'shake .4s ease';
+    return;
+  }
+  const dots = store.load();
+  dots.push({ id: uid(), tag, content, createdAt: Date.now() });
+  store.save(dots);
+  closeAdd();
+  render(true);
+  document.getElementById('river-wrap').scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function openDetail(dot, counts) {
+  const color = tagColor(dot.tag);
+  const all   = store.load()
+    .filter(d => d.tag === dot.tag)
+    .sort((a, b) => a.createdAt - b.createdAt);
+  const nth   = all.findIndex(d => d.id === dot.id) + 1;
+  const total = counts[dot.tag] || 1;
+
+  const badge = document.getElementById('d-badge');
+  badge.textContent = dot.tag;
+  badge.style.cssText =
+    `display:inline-block;padding:4px 14px;border-radius:12px;font-size:.78rem;` +
+    `margin-bottom:10px;color:${color};border:1px solid ${color}55;background:${color}11;`;
+
+  document.getElementById('d-date').textContent    = fmtDate(dot.createdAt);
+  document.getElementById('d-nth').textContent     = `이 주제로 ${nth}번째 기록 · 총 ${total}개`;
+  document.getElementById('d-content').textContent = dot.content;
+
+  document.getElementById('detail-modal').classList.remove('hidden');
+}
+
+function closeDetail() {
+  document.getElementById('detail-modal').classList.add('hidden');
+}
+
+// ─────────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────────
+function init() {
+  buildStars();
+  render(false);
+
+  document.getElementById('add-btn')     .addEventListener('click', openAdd);
+  document.getElementById('cancel-btn')  .addEventListener('click', closeAdd);
+  document.getElementById('submit-btn')  .addEventListener('click', submitDot);
+  document.getElementById('detail-close').addEventListener('click', closeDetail);
+
+  document.getElementById('add-modal')   .addEventListener('click', e => { if (e.target.id === 'add-modal')    closeAdd(); });
+  document.getElementById('detail-modal').addEventListener('click', e => { if (e.target.id === 'detail-modal') closeDetail(); });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closeAdd(); closeDetail(); }
+  });
+  document.getElementById('tag-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('content-input').focus();
+  });
+  document.getElementById('content-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submitDot();
+  });
+
+  let raf;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => render(false));
+  });
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
